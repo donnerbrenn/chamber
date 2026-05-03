@@ -10,8 +10,6 @@
 #if defined(VAR_ITIME) || defined(DEBUG)
 static GLuint sprogram_id;
 #endif
-
-// Nutzt implizites Zeroing im BSS-Segment
 static char frame;
 
 #ifdef BENCHMARK
@@ -31,8 +29,6 @@ static gboolean on_render(GtkGLArea *area) {
     timer = g_timer_new();
   glProgramUniform1f(sprogram_id, 0, (float)g_timer_elapsed(timer, NULL));
 #else
-  // OPTIMIERUNG: Branchless Frame-State-Machine.
-  // Spart Jumps im Maschinencode und macht den Arithmetic Coder glücklich.
   if (frame++ != 1) {
     if (frame == 1)
       gtk_gl_area_queue_render(area);
@@ -51,7 +47,7 @@ static gboolean on_render(GtkGLArea *area) {
 #else
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   glFinish();
-#endif /* ifdef SCISSORS */
+#endif 
 
 #ifdef BENCHMARK
   printf("%.4fs\n", g_timer_elapsed(bench_timer, NULL));
@@ -76,10 +72,7 @@ __attribute__((noreturn, used, __section__(".text._start"))) void _start() {
 
   gtk_container_add((GtkContainer *)win, glarea);
 
-  // OPTIMIERUNG: g_signal_connect_object durch g_signal_connect (Makro)
-  // ersetzt. Das reduziert den String-Overhead in der dynstr-Tabelle, da es auf
-  // g_signal_connect_data mappt und OneKpaq diese Aufrufe besser verarbeiten
-  // kann.
+
   g_signal_connect_object(glarea, "render", (GCallback)on_render, NULL, 0);
   g_signal_connect_object(win, "key_press_event", (GCallback)check_escape, NULL,
                           0);
@@ -95,9 +88,7 @@ __attribute__((noreturn, used, __section__(".text._start"))) void _start() {
 
   gtk_gl_area_make_current((GtkGLArea *)glarea);
 
-  // OPTIMIERUNG: Lokale Variablen in den BSS-Speicher (static) verschoben.
-  // Verhindert Stack-Allokations-Instruktionen (`sub esp, X`) am Anfang von
-  // _start().
+
   static GLuint vao, pipe;
   glGenVertexArrays(1, &vao);
   glBindVertexArray(vao);
@@ -111,8 +102,6 @@ __attribute__((noreturn, used, __section__(".text._start"))) void _start() {
   sprogram_id = glCreateShaderProgramv(GL_FRAGMENT_SHADER, 1, &shader_frag);
   glUseProgramStages(pipe, GL_FRAGMENT_SHADER_BIT, sprogram_id);
 #else
-  // OPTIMIERUNG: Linearer Flow beibehalten. Keine Arrays oder Schleifen
-  // verwenden, das komprimiert sich als PUSH/CALL Kette am besten.
   glUseProgramStages(
       pipe, GL_VERTEX_SHADER_BIT,
       glCreateShaderProgramv(GL_VERTEX_SHADER, 1, &vshader_vert));
